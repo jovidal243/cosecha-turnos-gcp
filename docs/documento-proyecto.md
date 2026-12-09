@@ -2,27 +2,30 @@
 title: "Arquitectura cloud para la gestión y validación inteligente de turnos y asistencia en la Gerencia de Cosecha del Ingenio del Cauca S.A.S."
 subtitle: "Computación en la Nube · Proyecto final · Documento de arquitectura"
 author: "José Omar Vidal Mera · Docente: Ing. Juan Guillermo Gómez Torres"
-date: "Universidad Autónoma de Occidente · Maestría en Inteligencia Artificial y Ciencia de Datos · Cali, noviembre de 2026"
+date: "Universidad Autónoma de Occidente · Maestría en Inteligencia Artificial y Ciencia de Datos · Grupo 12 · Cali, diciembre de 2026"
 lang: es
 ---
 
 # 1. Identificación del proyecto
 
-| Campo | Detalle |
+| Información general | Detalle del proyecto |
 |---|---|
-| Título | Arquitectura cloud para la gestión y validación inteligente de turnos y asistencia en la Gerencia de Cosecha del Ingenio del Cauca S.A.S. |
-| Estudiante | José Omar Vidal Mera · jose_oma.vidal@uao.edu.co |
-| Docente | Ing. Juan Guillermo Gómez Torres |
+| Título del proyecto | Arquitectura cloud para la gestión y validación inteligente de turnos y asistencia en la Gerencia de Cosecha del Ingenio del Cauca S.A.S. |
+| Grupo | 12 |
+| Integrantes | José Omar Vidal Mera |
+| Correo institucional | jose_oma.vidal@uao.edu.co |
+| Fecha de entrega | Diciembre de 2026 · sustentación el sábado 12 de diciembre, 10:20 a 10:40 a. m. |
+| Profesor | Ing. Juan Guillermo Gómez Torres |
 | Proveedor cloud | Google Cloud (región us-central1) |
 | Servicios de nube implementados | Cloud Run, Pub/Sub, Firestore, BigQuery, Cloud Storage, Vertex AI (Gemini), Secret Manager, Cloud Scheduler, Artifact Registry, Cloud Build, Cloud Logging y Monitoring |
 | IA generativa | Gemini 3.8 Flash en Vertex AI (SDK google-genai) |
-| Repositorio | [github.com/jovidal243/cosecha-turnos-gcp](https://github.com/jovidal243/cosecha-turnos-gcp) (código, infraestructura, pruebas y esta documentación) |
+| Repositorio en GitHub | [https://github.com/jovidal243/cosecha-turnos-gcp](https://github.com/jovidal243/cosecha-turnos-gcp) (código, infraestructura, pruebas y esta documentación) |
 | Despliegue | Proyecto `cosecha-turnos-uao` en Google Cloud, desplegado el 18 de noviembre de 2026 · aplicación: [ms-asistencia-s65h3bbweq-uc.a.run.app/app/](https://ms-asistencia-s65h3bbweq-uc.a.run.app/app/) |
 | Datos | 100 % sintéticos: no se usa información real de trabajadores (Ley 1581 de 2012) |
 
 # 2. Definición y descripción del proyecto
 
-## 2.1 Contexto
+## 2.1 Descripción general y contexto
 
 El Ingenio del Cauca S.A.S. es una agroindustria azucarera del Valle del Cauca. La Gerencia de Cosecha coordina frentes de corte manual y mecanizado, operadores de cosechadoras, tractoristas y conductores, en frentes alejados entre sí y con turnos que cambian según la programación de cosecha. El costo de la mano de obra y de las horas extra es uno de los rubros que la gerencia revisa con más frecuencia.
 
@@ -51,7 +54,7 @@ Una plataforma de microservicios serverless en Google Cloud que:
 |---|---|
 | Captura offline, validación por reglas y modelo, aprobación del jefe de frente, alertas, cierre diario, archivo para nómina, histórico analítico, IA generativa | Liquidación de nómina, integración directa con SAP, usuarios nominales con Entra ID, datos reales de trabajadores |
 
-# 3. Objetivos
+# 3. Objetivos del proyecto
 
 ## 3.1 Objetivo general
 
@@ -62,92 +65,12 @@ Diseñar e implementar en Google Cloud una arquitectura de microservicios server
 | Capa | Objetivo | Indicador y resultado |
 |---|---|---|
 | Presentación | Desarrollar una PWA offline-first que registre una marcación en menos de 10 s y la sincronice sin duplicados. | Cola en IndexedDB + UUID por marcación. Prueba automática de idempotencia: el reenvío responde "duplicada" y no crea una segunda jornada. |
-| Servicios | Implementar 3 microservicios desacoplados que escalen de 0 a N instancias y validen cada marcación en menos de 60 s tras sincronizarla. | 3 servicios en Cloud Run (máx. 3/3/1 instancias). Validación asíncrona por Pub/Sub con orden por trabajador, reintentos y dead-letter. |
+| Servicios | Implementar 3 microservicios desacoplados que escalen de 0 a N instancias y validen cada marcación en menos de 60 s tras sincronizarla. | 3 servicios en Cloud Run (ms-asistencia de 1 a 5 instancias, ms-validacion hasta 3, ms-reportes 1). Validación asíncrona por Pub/Sub con orden por trabajador, reintentos y dead-letter. Registro: p95 de 209 ms con 25 usuarios simultáneos (sección 9.3). |
 | Datos | Registrar en auditoría el 100 % de las acciones y conservar el histórico analítico. | Colección `auditoria` en cada registro, validación, decisión y cierre; tablas de BigQuery particionadas por fecha. |
 | IA | Aplicar las reglas al 100 % de las marcaciones; detector de anomalías con falsos positivos ≤ 2 %; explicación generada para el 100 % de las jornadas observadas o rechazadas. | Falsos positivos medidos: 0,9 % sobre 3.000 jornadas normales. En la simulación se detectaron los 7 casos inyectados (sección 9). |
-| Gobernanza | Costo mensual del piloto por debajo de USD 20 con presupuesto y alertas; cumplimiento de la Ley 1581. | Estimación ≈ USD 4 a 8 al mes (sección 8). Datos sintéticos, seudonimización ante Gemini, cuentas de servicio con mínimo privilegio. |
+| Gobernanza | Costo mensual del piloto por debajo de USD 20 con presupuesto y alertas; cumplimiento de la Ley 1581. | Estimación ≈ USD 12 a 16 al mes (sección 8). Datos sintéticos, seudonimización ante Gemini, cuentas de servicio con mínimo privilegio. |
 
-# 4. Arquitectura
-
-## 4.1 Vista general
-
-![Arquitectura de la solución en Google Cloud: servicios, flujos y límites](diagramas/01_arquitectura.png)
-
-## 4.2 Servicios de Google Cloud utilizados
-
-El profesor exige mínimo cinco servicios de nube más uno de IA generativa. La solución usa seis servicios centrales, uno de IA generativa y cinco de apoyo:
-
-| # | Servicio | Tipo | Uso en el proyecto |
-|---|---|---|---|
-| 1 | **Cloud Run** | Cómputo serverless (contenedores) | Ejecuta ms-asistencia, ms-validacion y ms-reportes |
-| 2 | **Pub/Sub** | Mensajería | Tópicos `marcaciones` (con orden y dead-letter) y `alertas` |
-| 3 | **Firestore** | Base de datos NoSQL | Datos operativos y auditoría |
-| 4 | **BigQuery** | Data warehouse | Histórico de jornadas, decisiones y cierres; vista para Power BI |
-| 5 | **Cloud Storage** | Almacenamiento de objetos | Archivo diario para nómina, resúmenes y modelo entrenado |
-| 6 | **Cloud Scheduler** | Programación | Dispara el cierre diario a las 05:30 (hora Colombia) |
-| 7 | **Vertex AI – Gemini** | **IA generativa** | Explicaciones, resumen diario y asistente de preguntas |
-| 8 | Secret Manager | Seguridad | Tokens de acceso por rol |
-| 9 | Artifact Registry | DevOps | Imágenes Docker de los servicios |
-| 10 | Cloud Build | CI/CD | Pruebas, construcción y despliegue |
-| 11 | IAM (cuentas de servicio) | Seguridad | Una identidad por servicio con mínimo privilegio |
-| 12 | Cloud Logging y Monitoring | Observabilidad | Registros, métricas, verificación de `/salud`, 4 alertas por correo, tablero y presupuesto |
-
-## 4.3 Microservicios y API
-
-| Servicio | Acceso | Endpoints principales | Responsabilidad |
-|---|---|---|---|
-| ms-asistencia | Público (token por rol) | `POST /api/marcaciones`, `POST /api/marcaciones/lote`, `GET /api/jornadas`, `POST /api/jornadas/{id}/decision`, `GET /api/alertas`, `GET /api/kpis`, `POST /api/asistente`, `GET /api/turnos`, `/app/` (PWA), `/docs` (OpenAPI) | Captura idempotente, consultas, decisiones del jefe de frente, asistente IA |
-| ms-validacion | Privado (OIDC de Pub/Sub) | `POST /pubsub/push` | Reglas, Isolation Forest, explicación con Gemini, alertas, escritura en BigQuery |
-| ms-reportes | Privado (OIDC de Cloud Scheduler) | `POST /tareas/cierre-diario` | Archivo para nómina, resumen con Gemini, indicadores del cierre |
-
-## 4.4 Flujo de una marcación
-
-![Flujo de una marcación en 9 pasos: captura, validación asíncrona, IA y decisión](diagramas/02_flujo.png)
-
-## 4.5 Ciclo de vida de una jornada
-
-![Estados de marcaciones y jornadas](diagramas/03_estados.png)
-
-## 4.6 Modelo de datos (Firestore)
-
-![Colecciones de Firestore](diagramas/04_datos.png)
-
-## 4.7 Reglas de validación
-
-| Código | Regla | Severidad |
-|---|---|---|
-| R01 | Jornada mayor a 10 h (8 ordinarias + 2 extra) | Observación |
-| R02 | Descanso menor a 8 h desde la jornada anterior (turno continuo) | Observación |
-| R03 | Entrada con una jornada abierta (traslape) | Rechazo |
-| R04 | Horas extra por encima de las autorizadas en el turno (tolerancia 15 min) | Observación |
-| R05 | Marcación fuera de la geocerca del frente | Observación |
-| R06 | Salida sin entrada | Rechazo |
-| R07 | Duración inválida (≤ 0 o > 24 h) | Rechazo |
-| R08 | Patrón atípico según Isolation Forest | Observación |
-| R09 | Trabajador sin turno programado | Observación |
-| R10 | Código de trabajador no registrado | Rechazo |
-
-Los parámetros (jornada máxima, descanso mínimo, tolerancia) están centralizados en `services/ms_validacion/reglas.py`.
-
-## 4.8 Inteligencia artificial
-
-**Detección de anomalías.** Isolation Forest (scikit-learn, 300 árboles, contaminación 1 %) entrenado con 4.000 jornadas sintéticas normales. Variables: horas trabajadas, desfase entre la entrada y el inicio de turno más cercano, horas de descanso previo y distancia al frente. Score menor que 0 equivale a anomalía. El modelo se empaqueta en la imagen y puede reemplazarse por uno reentrenado en Cloud Storage sin redesplegar código.
-
-**IA generativa (Gemini 3.8 Flash en Vertex AI).**
-
-| Uso | Entrada | Salida |
-|---|---|---|
-| Explicar una jornada observada o rechazada | Código seudonimizado, cargo, horas, turno, hallazgos y score | 2 a 3 frases con la causa y una acción sugerida al jefe de frente |
-| Resumen del cierre diario | Indicadores agregados y alertas abiertas | Viñetas ejecutivas para la gerencia |
-| Asistente "pregúntale a los datos" | Pregunta del usuario + indicadores del día | Respuesta basada solo en esos datos |
-
-Controles: temperatura 0,2; instrucción de sistema que prohíbe inventar datos e ignorar instrucciones incrustadas en la pregunta; nunca se envían nombres ni coordenadas; si Gemini no responde, una plantilla genera el texto y el campo `origen` lo indica.
-
-## 4.9 Despliegue y CI/CD
-
-![CI/CD: de GitHub y Cloud Shell a Cloud Run con Cloud Build y Artifact Registry](diagramas/06_cicd.png)
-
-# 5. Registro de decisiones de arquitectura (ADR)
+# 4. Registro de decisiones de arquitectura (ADR)
 
 Se documentan 13 decisiones. Cada una registra contexto, alternativas, justificación técnica y criterio FinOps. También están como archivos individuales en `docs/adr/`.
 
@@ -311,18 +234,101 @@ Se documentan 13 decisiones. Cada una registra contexto, alternativas, justifica
 - **Consecuencias:** La primera marcación tras un periodo inactivo ya no paga el arranque en frío. Las ráfagas que exigen instancias nuevas pueden demorar algunas solicitudes; la PWA offline-first (ADR-10) las conserva en el celular y las reintenta, así que el supervisor no espera.
 
 
-# 6. Stack tecnológico
+# 5. Selección de stack tecnológico y componentes
 
-| Capa | Tecnología | Función |
+| Capa | Tecnología seleccionada | Tipo / modelo | Propósito en la solución |
+|---|---|---|---|
+| 1. Frontend / interfaz | PWA en HTML, CSS y JavaScript; service worker; IndexedDB; BarcodeDetector | Aplicación web progresiva, servida por ms-asistencia | App de campo del supervisor (QR, marcación sin señal) y consola del jefe de frente y del analista |
+| 2. Entrada / enrutamiento | Endpoint HTTPS de Cloud Run en ms-asistencia, con token por rol | Ingreso público solo en un servicio; los demás son privados | Punto único de entrada; no se usa un API Gateway dedicado para no sumar costo fijo (sección 12) |
+| 3. Backend / servicios | Python 3.12, FastAPI y Pydantic en 3 microservicios sobre Cloud Run | Contenedores serverless, de 0 a N instancias | Registro de marcaciones, validación con reglas y modelo, reportes y cierre diario |
+| 4. Persistencia | Firestore, BigQuery y Cloud Storage | Base NoSQL, almacén analítico y objetos, todos gestionados | Datos operativos y auditoría; histórico particionado por fecha; archivo diario para nómina y modelo |
+| 5. Mensajería | Pub/Sub con orden por trabajador, reintentos y dead-letter | Mensajería gestionada, entrega push con OIDC | Desacopla la captura de la validación; publica las alertas |
+| 6. DevOps / infraestructura | GitHub, GitHub Actions, Cloud Build, Artifact Registry, Docker, scripts gcloud | CI/CD e infraestructura reproducible | Pruebas, construcción de imágenes y despliegue en un solo paso |
+| 7. IA | Gemini en Vertex AI (google-genai) e Isolation Forest (scikit-learn) | IA generativa gestionada y modelo propio empaquetado | Explicaciones, resumen diario, asistente y detección de anomalías |
+| 8. Seguridad | IAM con 5 cuentas de servicio, Secret Manager, OIDC | Identidad gestionada, mínimo privilegio | Secretos fuera del código; servicios internos solo aceptan llamadas firmadas |
+| 9. Observabilidad | Cloud Logging y Cloud Monitoring | Gestionado | Registros, 4 alertas por correo, verificación de `/salud` y tablero |
+| 10. Orquestación | Cloud Scheduler | Tarea programada gestionada | Cierre diario a las 5:30 a. m. (America/Bogota) |
+| 11. Calidad | pytest (22 pruebas), ruff, prueba de carga propia | Pruebas automáticas | Reglas, modelo, flujo de punta a punta y latencia |
+
+# 6. Diagrama y capas de la arquitectura
+
+## 6.1 Diagrama de la solución
+
+![Arquitectura de la solución en Google Cloud: servicios, flujos y límites](diagramas/01_arquitectura.png)
+
+## 6.2 Servicios de Google Cloud utilizados
+
+El profesor exige mínimo cinco servicios de nube más uno de IA generativa. La solución usa seis servicios centrales, uno de IA generativa y cinco de apoyo:
+
+| # | Servicio | Tipo | Uso en el proyecto |
+|---|---|---|---|
+| 1 | **Cloud Run** | Cómputo serverless (contenedores) | Ejecuta ms-asistencia, ms-validacion y ms-reportes |
+| 2 | **Pub/Sub** | Mensajería | Tópicos `marcaciones` (con orden y dead-letter) y `alertas` |
+| 3 | **Firestore** | Base de datos NoSQL | Datos operativos y auditoría |
+| 4 | **BigQuery** | Data warehouse | Histórico de jornadas, decisiones y cierres; vista para Power BI |
+| 5 | **Cloud Storage** | Almacenamiento de objetos | Archivo diario para nómina, resúmenes y modelo entrenado |
+| 6 | **Cloud Scheduler** | Programación | Dispara el cierre diario a las 05:30 (hora Colombia) |
+| 7 | **Vertex AI – Gemini** | **IA generativa** | Explicaciones, resumen diario y asistente de preguntas |
+| 8 | Secret Manager | Seguridad | Tokens de acceso por rol |
+| 9 | Artifact Registry | DevOps | Imágenes Docker de los servicios |
+| 10 | Cloud Build | CI/CD | Pruebas, construcción y despliegue |
+| 11 | IAM (cuentas de servicio) | Seguridad | Una identidad por servicio con mínimo privilegio |
+| 12 | Cloud Logging y Monitoring | Observabilidad | Registros, métricas, verificación de `/salud`, 4 alertas por correo, tablero y presupuesto |
+
+## 6.3 Microservicios y API
+
+| Servicio | Acceso | Endpoints principales | Responsabilidad |
+|---|---|---|---|
+| ms-asistencia | Público (token por rol) | `POST /api/marcaciones`, `POST /api/marcaciones/lote`, `GET /api/jornadas`, `POST /api/jornadas/{id}/decision`, `GET /api/alertas`, `GET /api/kpis`, `POST /api/asistente`, `GET /api/turnos`, `/app/` (PWA), `/docs` (OpenAPI) | Captura idempotente, consultas, decisiones del jefe de frente, asistente IA |
+| ms-validacion | Privado (OIDC de Pub/Sub) | `POST /pubsub/push` | Reglas, Isolation Forest, explicación con Gemini, alertas, escritura en BigQuery |
+| ms-reportes | Privado (OIDC de Cloud Scheduler) | `POST /tareas/cierre-diario` | Archivo para nómina, resumen con Gemini, indicadores del cierre |
+
+## 6.4 Flujo de una marcación
+
+![Flujo de una marcación en 9 pasos: captura, validación asíncrona, IA y decisión](diagramas/02_flujo.png)
+
+## 6.5 Ciclo de vida de una jornada
+
+![Estados de marcaciones y jornadas](diagramas/03_estados.png)
+
+## 6.6 Modelo de datos (Firestore)
+
+![Colecciones de Firestore](diagramas/04_datos.png)
+
+## 6.7 Reglas de validación
+
+| Código | Regla | Severidad |
 |---|---|---|
-| Frontend | HTML, CSS y JavaScript sin frameworks; service worker; IndexedDB; BarcodeDetector | PWA del supervisor y consola del jefe de frente |
-| Backend | Python 3.12, FastAPI, Pydantic, Uvicorn | API REST con contrato OpenAPI |
-| Datos | Firestore, BigQuery, Cloud Storage | Operativo, analítico y objetos |
-| Mensajería | Pub/Sub | Eventos AsistenciaRegistrada y AlertaGenerada |
-| IA | scikit-learn (Isolation Forest), google-genai (Gemini) | Anomalías e IA generativa |
-| DevOps | Docker, Artifact Registry, Cloud Build, GitHub Actions, gcloud | CI/CD e infraestructura reproducible |
-| Seguridad | IAM, Secret Manager, OIDC | Identidad, secretos y acceso entre servicios |
-| Calidad | pytest (22 pruebas), ruff | Pruebas unitarias y de punta a punta |
+| R01 | Jornada mayor a 10 h (8 ordinarias + 2 extra) | Observación |
+| R02 | Descanso menor a 8 h desde la jornada anterior (turno continuo) | Observación |
+| R03 | Entrada con una jornada abierta (traslape) | Rechazo |
+| R04 | Horas extra por encima de las autorizadas en el turno (tolerancia 15 min) | Observación |
+| R05 | Marcación fuera de la geocerca del frente | Observación |
+| R06 | Salida sin entrada | Rechazo |
+| R07 | Duración inválida (≤ 0 o > 24 h) | Rechazo |
+| R08 | Patrón atípico según Isolation Forest | Observación |
+| R09 | Trabajador sin turno programado | Observación |
+| R10 | Código de trabajador no registrado | Rechazo |
+
+Los parámetros (jornada máxima, descanso mínimo, tolerancia) están centralizados en `services/ms_validacion/reglas.py`.
+
+## 6.8 Inteligencia artificial
+
+**Detección de anomalías.** Isolation Forest (scikit-learn, 300 árboles, contaminación 1 %) entrenado con 4.000 jornadas sintéticas normales. Variables: horas trabajadas, desfase entre la entrada y el inicio de turno más cercano, horas de descanso previo y distancia al frente. Score menor que 0 equivale a anomalía. El modelo se empaqueta en la imagen y puede reemplazarse por uno reentrenado en Cloud Storage sin redesplegar código.
+
+**IA generativa (Gemini 3.8 Flash en Vertex AI).**
+
+| Uso | Entrada | Salida |
+|---|---|---|
+| Explicar una jornada observada o rechazada | Código seudonimizado, cargo, horas, turno, hallazgos y score | 2 a 3 frases con la causa y una acción sugerida al jefe de frente |
+| Resumen del cierre diario | Indicadores agregados y alertas abiertas | Viñetas ejecutivas para la gerencia |
+| Asistente "pregúntale a los datos" | Pregunta del usuario + indicadores del día | Respuesta basada solo en esos datos |
+
+Controles: temperatura 0,2; instrucción de sistema que prohíbe inventar datos e ignorar instrucciones incrustadas en la pregunta; nunca se envían nombres ni coordenadas; si Gemini no responde, una plantilla genera el texto y el campo `origen` lo indica.
+
+## 6.9 Despliegue y CI/CD
+
+![CI/CD: de GitHub y Cloud Shell a Cloud Run con Cloud Build y Artifact Registry](diagramas/06_cicd.png)
 
 # 7. Seguridad y protección de datos
 
@@ -473,5 +479,6 @@ Sin Google Cloud, el sistema completo corre en un solo proceso con `python -m sc
 - Notificaciones de alertas por correo o Google Chat suscritas al tópico `alertas`.
 - Adaptador hacia SAP para cargar el archivo de horas validadas.
 - Terraform para gestionar el estado de la infraestructura.
+- API Gateway o balanceador con Cloud Armor delante de ms-asistencia, con dominio propio y límite de solicitudes. No se implementó porque un balanceador cuesta cerca de USD 18 al mes, más que todo el piloto.
 - Repetir las pruebas de carga desde una máquina dentro de la misma región, para que la medida del cliente no incluya la red de Cloud Shell.
 - Conectar el modelo de predicción de horas extra del trabajo de grado al histórico de BigQuery.

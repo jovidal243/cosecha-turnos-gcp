@@ -36,7 +36,7 @@ def markdown() -> str:
     resumen = ["| ID | Decisión | Alternativas evaluadas | Estado |", "|---|---|---|---|"]
     resumen += [f"| {a['id']} | {a['titulo']} | {a['alternativas']} | {a['estado']} |" for a in m.ADRS]
     seccion = (
-        "# 5. Registro de decisiones de arquitectura (ADR)\n\n"
+        "# 4. Registro de decisiones de arquitectura (ADR)\n\n"
         f"Se documentan {len(m.ADRS)} decisiones. Cada una registra contexto, alternativas, justificación técnica "
         "y criterio FinOps. También están como archivos individuales en `docs/adr/`.\n\n"
         + "\n".join(resumen) + "\n\n" + m.detalle()
