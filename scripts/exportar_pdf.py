@@ -32,6 +32,11 @@ def exportar(origen: str, destino: str) -> None:
             time.sleep(0.5)
     escritorio = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
     doc = escritorio.loadComponentFromURL(uno.systemPathToFileUrl(origen), "_blank", 0, (_prop("Hidden", True),))
+    estilos = doc.getStyleFamilies().getByName("ParagraphStyles")
+    for nombre in ("Contents 1", "Contents 2", "Contents 3"):
+        if estilos.hasByName(nombre):  # la tabla de contenido cabe en una página
+            est = estilos.getByName(nombre)
+            est.ParaTopMargin, est.ParaBottomMargin = 0, 60
     indices = doc.getDocumentIndexes()
     for i in range(indices.getCount()):
         indices.getByIndex(i).update()

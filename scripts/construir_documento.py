@@ -93,31 +93,97 @@ def _sect_pr(base, horizontal: bool):
 
 
 def _diagramas_horizontales(doc) -> None:
-    """Pone cada diagrama ancho (y su pie) en una sección horizontal propia, a todo el ancho útil."""
+    """Pone cada diagrama ancho (y su pie) en una sección horizontal propia, a todo el ancho útil.
+
+    Recorre el cuerpo en orden (párrafos y tablas): el corte de la sección vertical va en el último elemento
+    antes de los títulos que acompañan al diagrama. Si ese elemento es una tabla, se agrega un párrafo vacío
+    después de ella para llevar el corte; si ya cierra otra sección horizontal, no se agrega nada.
+    """
     base = doc.element.body.sectPr
-    parrafos = doc.paragraphs
     util_cm = 27.94 - 2 * 2.0  # ancho útil en horizontal con márgenes de 2 cm
-    for i, p in enumerate(parrafos):
-        docpr = p._p.find(".//" + qn("wp:docPr"))
+    hijos = [e for e in doc.element.body.iterchildren() if e.tag in (qn("w:p"), qn("w:tbl"))]
+
+    def es_titulo(e) -> bool:
+        if e.tag != qn("w:p"):
+            return False
+        estilo = e.find(qn("w:pPr") + "/" + qn("w:pStyle"))
+        return estilo is not None and estilo.get(qn("w:val"), "").startswith("Heading")
+
+    for i, e in enumerate(hijos):
+        if e.tag != qn("w:p"):
+            continue
+        docpr = e.find(".//" + qn("wp:docPr"))
         if docpr is None or not docpr.get("descr", "").startswith(HORIZONTALES):
             continue
         j = i - 1
-        while j > 0 and parrafos[j].style.name.startswith("Heading"):
+        while j > 0 and es_titulo(hijos[j]):
             j -= 1  # el título de la sección viaja con su diagrama a la página horizontal
-        anterior, pie = parrafos[j], parrafos[i + 1]
-        anterior._p.get_or_add_pPr().append(_sect_pr(base, horizontal=False))
+        anterior = hijos[j]
+        if anterior.tag == qn("w:tbl"):
+            vacio = OxmlElement("w:p")
+            anterior.addnext(vacio)
+            anterior = vacio
+        ppr = anterior.find(qn("w:pPr"))
+        if ppr is None:
+            ppr = OxmlElement("w:pPr")
+            anterior.insert(0, ppr)
+        if ppr.find(qn("w:sectPr")) is None:
+            ppr.append(_sect_pr(base, horizontal=False))
+        pie = hijos[i + 1]
         sp = _sect_pr(base, horizontal=True)
         mar = sp.find(qn("w:pgMar"))
         for lado in ("left", "right", "top", "bottom"):
             mar.set(qn(f"w:{lado}"), str(int(2.0 / 2.54 * 1440)))
-        pie._p.get_or_add_pPr().append(sp)
+        pie_ppr = pie.find(qn("w:pPr"))
+        if pie_ppr is None:
+            pie_ppr = OxmlElement("w:pPr")
+            pie.insert(0, pie_ppr)
+        pie_ppr.append(sp)
         ancho = Cm(util_cm)
         for etiqueta in ("wp:extent", "a:ext"):
-            for img in p._p.iter(qn(etiqueta)):
+            for img in e.iter(qn(etiqueta)):
                 cx, cy = int(img.get("cx")), int(img.get("cy"))
                 escala = min(ancho / cx, Cm(15.5) / cy)
                 img.set("cx", str(int(cx * escala)))
                 img.set("cy", str(int(cy * escala)))
+
+
+def _portada(doc) -> None:
+    """Reemplaza el bloque de título de pandoc por la portada UAO (como la de los laboratorios del curso)."""
+    from docx.enum.text import WD_BREAK
+
+    titulo = [p for p in doc.paragraphs if p.style.name in ("Title", "Subtitle", "Author", "Date")]
+    if not titulo:
+        return
+    ancla = titulo[0]
+
+    def linea(texto="", antes=0.0, alinear=WD_ALIGN_PARAGRAPH.CENTER, negrita=False, tam=12):
+        par = ancla.insert_paragraph_before()
+        par.style = doc.styles["Normal"]
+        par.alignment = alinear
+        fmt = par.paragraph_format
+        fmt.space_before, fmt.space_after, fmt.line_spacing = Cm(antes), Pt(0), 1.0
+        if texto:
+            r = par.add_run(texto)
+            r.font.name, r.font.size, r.font.bold, r.font.color.rgb = "Arial", Pt(tam), negrita, NEGRO
+        return par
+
+    logo = linea(alinear=WD_ALIGN_PARAGRAPH.LEFT)
+    logo.add_run().add_picture(os.path.join(DOCS, "fuente", "logos_uao.png"), width=Cm(3.6))
+    linea("COMPUTACION EN LA NUBE - 2 - (2026-2S)", antes=0.6)
+    linea("PROYECTO FINAL - GRUPO 12")
+    linea("Arquitectura cloud para la gestión y validación inteligente de turnos y asistencia", antes=2.2, tam=11)
+    linea("en la Gerencia de Cosecha del Ingenio del Cauca S.A.S.", tam=11)
+    linea("Trabajo presentado por:  JOSÉ OMAR VIDAL MERA", antes=3.0)
+    linea("Docente: Ing.: JUAN GUILLERMO GOMEZ TORRES", antes=4.4)
+    linea("Universidad Autónoma de Occidente - UAO", antes=5.4)
+    linea("Maestría en Inteligencia Artificial y Ciencias de Datos")
+    linea("Facultad de Ingeniería y Ciencias Básicas")
+    linea("Santiago de Cali (Valle)")
+    fin = linea("2026")
+    fin.add_run().add_break(WD_BREAK.PAGE)
+    for par in titulo:
+        par._p.getparent().remove(par._p)
 
 
 def word(md: str) -> str:
@@ -176,6 +242,9 @@ def word(md: str) -> str:
                         r.font.name = "Arial"
                         if i == 0:
                             r.font.bold = True
+    _portada(doc)
+    primera = next(p for p in doc.paragraphs if p.style.name == "Heading 1")
+    primera.paragraph_format.page_break_before = True  # la identificación empieza en página propia
     # Word actualiza la tabla de contenido al abrir el archivo
     ajustes = doc.settings.element
     upd = OxmlElement("w:updateFields")
